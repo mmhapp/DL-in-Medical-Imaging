@@ -1,48 +1,38 @@
-# X-ray Lungs Pneumonia Classifier
+# ML in Medical Imaging
 
-A minimal, fast pneumonia classifier for chest X-rays. It uses the **PneumoniaMNIST** dataset from the MedMNIST package (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in a minute or two on a laptop.
+A minimal, fast pneumonia classifier for chest X-rays. Uses the **PneumoniaMNIST** dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM).
+
+<div align="center">
+  <img src="confusion_roc.png" alt="Confusion matrix and ROC" width="70%">
+  <br>
+  <sub>Figure 1: Confusion matrix and ROC curve. Almost all pneumonia cases are found, but specificity is lower.</sub>
+</div>
 
 ---
 
-## Quick start
+## Radiography Pneumonia
 
-```bash
-pip install torch torchvision medmnist scikit-learn matplotlib
-python xray_pneumonia_classifier.py
-```
+Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills.
 
-The script downloads the data, trains for 5 epochs, prints test metrics and shows plots: confusion matrix, ROC curve, threshold trade-off, example predictions and Grad-CAM heatmaps.
+## Dataset and Model
 
-## Why this is a good starting point
+PneumoniaMNIST is derived from a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children’s Medical Center): frontal chest X-rays of children aged 1–5.
 
-- **No manual data handling:** `medmnist` downloads the data and provides train/val/test splits.
-- **Fast feedback:** small images and a tiny model let you focus on metrics, thresholds and error analysis.
-- **Easy to scale up:** swap `SimpleXrayCNN` for ResNet18/DenseNet121 and use larger images (`size=128` or `224`).
+- Binary task: normal vs pneumonia  
+- ~5 900 images (train ~4 700, val ~520, test 624)  
+- Imbalanced (pneumonia ~74 % of train, ~62 % of test)  
+- Resized to 28×28 → fine detail is lost  
 
-## Dataset
+Links: [medmnist.com](https://medmnist.com/) · [Zenodo](https://zenodo.org/records/10519652) · [GitHub](https://github.com/MedMNIST/MedMNIST)
 
-PneumoniaMNIST is based on a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children's Medical Center): frontal chest X-rays of children aged 1–5.
+Yang et al. (2023). MedMNIST v2. *Scientific Data*.
 
-- Binary task: normal vs. pneumonia
-- ~5,900 images: train ~4,700, val ~520, test 624
-- Imbalanced: pneumonia is ~74 % of train and ~62 % of test
-- Resized to 28×28, so fine detail is lost
+`DataClass(split="train", download=True)` downloads `pneumoniamnist.npz` (~4.2 MB) automatically. Manual download from the Zenodo link is also possible.
 
-Links:
+Two conv blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) + one linear layer (single logit).  
+Trained with `BCEWithLogitsLoss` + Adam (lr 1e-3), batch size 64, 5 epochs. Default decision threshold = 0.5.
 
-- Project site: [medmnist.com](https://medmnist.com/)
-- Data (Zenodo, MedMNIST+, sizes 28/64/128/224): [zenodo.org/records/10519652](https://zenodo.org/records/10519652)
-- Code and docs: [github.com/MedMNIST/MedMNIST](https://github.com/MedMNIST/MedMNIST)
-
-`DataClass(split="train", download=True)` fetches `pneumoniamnist.npz` (~4.2 MB) automatically, so no manual download is needed.
-
-## Model
-
-Two conv blocks (`Conv2d → ReLU → MaxPool`, 16 and 32 channels) and one linear layer with a single logit. Trained with `BCEWithLogitsLoss` and Adam (lr 1e-3), batch size 64, 5 epochs, decision threshold 0.5.
-
-## Results
-
-Example run:
+## Results (example run)
 
 ```
 Epoch 1/5 - train loss: 0.4269 - val AUC: 0.9741
@@ -56,61 +46,52 @@ Test recall:    0.9872
 Test precision: 0.8021
 ```
 
-| Metric | Value | Comment |
-|---|---|---|
-| Test accuracy | 0.840 | Naive "always pneumonia" baseline is ~0.625 |
-| Test ROC-AUC | 0.930 | Good class separation, independent of threshold |
-| Recall | 0.987 | 385 of 390 pneumonia cases found |
-| Precision | 0.802 | About 1 in 5 positive predictions is a false alarm |
+| Metric        | Value | Note                                      |
+|---------------|-------|-------------------------------------------|
+| Accuracy      | 0.840 | “Always pneumonia” baseline ≈ 0.625       |
+| ROC-AUC       | 0.930 | Threshold-independent class separation    |
+| Recall        | 0.987 | 385 / 390 pneumonia cases found           |
+| Precision     | 0.802 | ≈ 1 in 5 positives is a false alarm       |
 
-Reference: the MedMNIST v2 paper reports roughly AUC 0.94–0.95 and accuracy 0.85 for ResNet-18/50 at 28×28 (check the paper for exact numbers). This tiny CNN is in the same range.
+MedMNIST v2 reports ≈ AUC 0.94–0.95 and accuracy 0.85 for ResNet-18/50 at 28×28. This tiny CNN is competitive.
 
 ## Figures
 
-![Confusion matrix and ROC curve](figures/confusion_roc.png)
+![Threshold trade-off](threshold_tradeoff.png)  
+Raising the threshold from 0.5 → ≈ 0.9 improves precision (~0.80 → ~0.89) while recall drops (~0.99 → ~0.92).
 
-The model catches almost every pneumonia case (5 missed) but labels 95 of 234 normal images as pneumonia, so specificity is only ~0.59.
+![Random samples](random_samples.png)  
+![Misclassified](misclassified.png)  
+All shown errors are normal images predicted as pneumonia (often with high confidence). At 28×28 many are hard even for a human eye.
 
-![Threshold trade-off](figures/threshold_tradeoff.png)
-
-Raising the threshold from 0.5 to about 0.9 lifts precision from ~0.80 to ~0.89 while recall drops from ~0.99 to ~0.92. Pick the threshold on the validation set, not the test set.
-
-![Random test images](figures/random_samples.png)
-![Misclassified images](figures/misclassified.png)
-
-All shown errors are normal images predicted as pneumonia, often with high confidence. At 28×28 many of them are hard to tell apart even by eye.
-
-![Grad-CAM](figures/grad_cam.png)
-
-Grad-CAM highlights mostly the central and lower chest rather than the lung fields themselves. Treat heatmaps from such a small model with caution: they show what drives the prediction, not necessarily clinically meaningful features.
+![Grad-CAM](grad_cam.png)  
+Grad-CAM mostly highlights central/lower chest. Treat heatmaps from such a small model with caution.
 
 ## Notes
 
-1. **Validation AUC (0.99) is higher than test AUC (0.93).** The splits differ in distribution, so validation scores can be optimistic.
-2. **Recall matters most in medicine.** A missed pneumonia is worse than a false alarm. Report recall and precision, not only accuracy.
-3. **Results vary between runs.** Test accuracy has ranged from ~0.84 to ~0.87. Run several seeds and report the mean.
-4. **Not for clinical use.** This is a teaching example on small images from a single hospital.
+Validation AUC (≈ 0.99) is higher than test AUC (≈ 0.93) → distribution shift; validation can be optimistic.  
 
-## Ideas for improvement
+In medicine recall is more important than accuracy: missing pneumonia is worse than a false alarm.  
 
-- Use `size=128` or `224` (and update the `Linear` input size).
-- Add class weighting: `BCEWithLogitsLoss(pos_weight=...)`.
-- Add augmentation (small rotations, brightness changes).
-- Select the best epoch and threshold on the validation set.
-- Switch to a pretrained ResNet18.
+Threshold 0.5 affects accuracy (not AUC) and is rarely optimal. Tune it on the validation set.  
 
-## Files
+Results vary between runs (accuracy ~0.84–0.87). Report mean over several seeds.  
 
-| File | Description |
-|---|---|
-| `xray_pneumonia_classifier.py` | Data loading, model, training, evaluation, plots |
-| `figures/` | Result plots used in this README |
-| `README.md` | This file |
-
-1. Manual download note (Dataset-osioon)
-DataClass(split="train", download=True) fetches pneumoniamnist.npz (~4.2 MB) automatically, so no manual download is needed. If you prefer to download the file manually (e.g., without PyTorch), you can get it directly from the Zenodo link above.
-
-2. Frontal chest X-rays (Dataset-osioon)
-PneumoniaMNIST is based on a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children's Medical Center): frontal chest X-rays of children aged 1–5.
+Not for clinical use — teaching example on small single-hospital images.
 
 3. **Threshold (0.5) affects accuracy, not AUC, and should be tuned on validation data.** Unlike ROC-AUC, accuracy depends on the decision threshold, and `0.5` is not optimal when class distributions differ across train, validation, and test splits (as well as when val AUC of ~0.99 is higher than test AUC of ~0.93). Choose the threshold on the validation set, not on the test set.
+
+## Running
+
+```bash
+pip install torch torchvision medmnist scikit-learn matplotlib
+python xray_pneumonia_classifier.py
+```
+
+## Project
+
+```
+├── figures/                          # Plots used in this README
+├── xray_pneumonia_classifier.py      # Everything (data, model, train, eval, plots)
+└── README.md
+```
