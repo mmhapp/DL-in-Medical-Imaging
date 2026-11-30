@@ -1,6 +1,6 @@
 # ML in Medical Imaging
 
-A minimal, fast pneumonia classifier for chest X-rays. Uses the **PneumoniaMNIST** dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM).
+A minimal, fast pneumonia classifier for chest X-rays. Uses the PneumoniaMNIST dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM). Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills.
 
 <div align="center">
   <img src="confusion_roc.png" alt="Confusion matrix and ROC" width="70%">
@@ -9,10 +9,6 @@ A minimal, fast pneumonia classifier for chest X-rays. Uses the **PneumoniaMNIST
 </div>
 
 ---
-
-## Radiography Pneumonia
-
-Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills.
 
 ## Dataset and Model
 
@@ -23,16 +19,13 @@ PneumoniaMNIST is derived from a public pediatric chest X-ray dataset (Kermany e
 - Imbalanced (pneumonia ~74 % of train, ~62 % of test)  
 - Resized to 28×28 → fine detail is lost  
 
-Links: [medmnist.com](https://medmnist.com/) · [Zenodo](https://zenodo.org/records/10519652) · [GitHub](https://github.com/MedMNIST/MedMNIST)
+Links: [medmnist.com](https://medmnist.com/), [Zenodo](https://zenodo.org/records/10519652), [GitHub](https://github.com/MedMNIST/MedMNIST), Yang et al. (2023). Scientific Data. ([Nature](https://www.nature.com/articles/s41597-022-01721-8)).
 
-Yang et al. (2023). MedMNIST v2. *Scientific Data*.
+Instructions: `DataClass(split="train", download=True)` downloads `pneumoniamnist.npz` (~4.2 MB) automatically. Manual download from the Zenodo link is also possible.
 
-`DataClass(split="train", download=True)` downloads `pneumoniamnist.npz` (~4.2 MB) automatically. Manual download from the Zenodo link is also possible.
+Model: Two conv blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) + one linear layer (single logit). Trained with `BCEWithLogitsLoss` + Adam (lr 1e-3), batch size 64, 5 epochs. Default decision threshold = 0.5.
 
-Two conv blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) + one linear layer (single logit).  
-Trained with `BCEWithLogitsLoss` + Adam (lr 1e-3), batch size 64, 5 epochs. Default decision threshold = 0.5.
-
-## Results (example run)
+## Results
 
 ```
 Epoch 1/5 - train loss: 0.4269 - val AUC: 0.9741
@@ -79,11 +72,11 @@ Results vary between runs (accuracy ~0.84–0.87). Report mean over several seed
 
 Not for clinical use — teaching example on small single-hospital images.
 
-3. **Threshold (0.5) affects accuracy, not AUC, and should be tuned on validation data.** Unlike ROC-AUC, accuracy depends on the decision threshold, and `0.5` is not optimal when class distributions differ across train, validation, and test splits (as well as when val AUC of ~0.99 is higher than test AUC of ~0.93). Choose the threshold on the validation set, not on the test set.
+Threshold (0.5) affects accuracy, not AUC, and should be tuned on validation data. Unlike ROC-AUC, accuracy depends on the decision threshold, and `0.5` is not optimal when class distributions differ across train, validation, and test splits (as well as when val AUC of ~0.99 is higher than test AUC of ~0.93). Choose the threshold on the validation set, not on the test set.
 
 ## Running
 
-```bash
+```
 pip install torch torchvision medmnist scikit-learn matplotlib
 python xray_pneumonia_classifier.py
 ```
