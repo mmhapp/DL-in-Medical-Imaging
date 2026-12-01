@@ -1,0 +1,7 @@
+services:
+  ml-imaging:
+    build: .
+    volumes:
+      - ./outputs:/app/outputs
+    environment:
+      - PYTHONUNBUFFERED=1

@@ -1,21 +1,19 @@
-"""Chest X-ray pneumonia classifier on PneumoniaMNIST (28x28 images).
+import os
+import sys
 
-Trains a small CNN for a few epochs, evaluates it on the test split and
-produces diagnostic plots (confusion matrix, ROC curve, threshold trade-off,
-example predictions and Grad-CAM heatmaps).
+os.environ["PYSPARK_PYTHON"] = sys.executable
+os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 
-Install:  pip install torch torchvision medmnist scikit-learn matplotlib
-Run:      python xray_pneumonia_classifier.py
-"""
-
+from pathlib import Path
 import matplotlib.pyplot as plt
 import medmnist
 import numpy as np
+import pyspark.sql.functions as F
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-import torchvision.transforms as transforms
+import torch.nn.functional as F_nn
 from medmnist import INFO
+from pyspark.sql import SparkSession
 from sklearn.metrics import (
     ConfusionMatrixDisplay,
     accuracy_score,
@@ -25,34 +23,66 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
 )
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset
 
 # ----------------------------------------------------------------------------
 # Configuration
 # ----------------------------------------------------------------------------
 DATA_FLAG = "pneumoniamnist"
-CLASS_NAMES = ["Normal", "Pneumonia"]  # label 0 / label 1
+PARQUET_DIR = Path("data")
+CLASS_NAMES = ["Normal", "Pneumonia"]
 EPOCHS = 5
 BATCH_SIZE = 64
 LEARNING_RATE = 1e-3
-THRESHOLD = 0.5  # decision threshold for "pneumonia"
+THRESHOLD = 0.5
 SEED = 0
 
 
 # ----------------------------------------------------------------------------
-# Data
+# Dataset from Spark Parquet output
 # ----------------------------------------------------------------------------
-def load_data():
-    """Download PneumoniaMNIST and return train / val / test loaders."""
-    dataset_class = getattr(medmnist, INFO[DATA_FLAG]["python_class"])
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.5], std=[0.5]),  # scale to [-1, 1]
-    ])
+class ParquetXrayDataset(Dataset):
+    """PyTorch Dataset backed by Spark-processed Parquet files."""
 
-    train_set = dataset_class(split="train", transform=transform, download=True)
-    val_set = dataset_class(split="val", transform=transform, download=True)
-    test_set = dataset_class(split="test", transform=transform, download=True)
+    def __init__(self, parquet_path: Path):
+        # Luetaan pyarrow/pandasilla tai suoraan Sparkista; tässä kevyt luku DataLoaderille
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(parquet_path, columns=["pixels", "label"])
+        pixels_col = table["pixels"].to_pylist()
+        labels_col = table["label"].to_numpy(zero_copy_only=False)
+
+        # Normalisoidaan [0, 255] -> [0, 1] -> [-1, 1] kuten alkuperäisessä transformissa
+        arr = np.asarray(pixels_col, dtype=np.float32).reshape(-1, 1, 28, 28)
+        if arr.max() > 1.5:
+            arr = arr / 255.0
+        self.images = (arr - 0.5) / 0.5
+        self.labels = labels_col.astype(np.int64)
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        return torch.from_numpy(self.images[idx]), torch.tensor(self.labels[idx], dtype=torch.long)
+
+
+def load_data():
+    """Load train / val / test loaders from Spark Parquet (or fallback to MedMNIST)."""
+    if (PARQUET_DIR / "train").exists():
+        train_set = ParquetXrayDataset(PARQUET_DIR / "train")
+        val_set = ParquetXrayDataset(PARQUET_DIR / "val")
+        test_set = ParquetXrayDataset(PARQUET_DIR / "test")
+    else:
+        import torchvision.transforms as transforms
+
+        dataset_class = getattr(medmnist, INFO[DATA_FLAG]["python_class"])
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.5], std=[0.5]),
+        ])
+        train_set = dataset_class(split="train", transform=transform, download=True)
+        val_set = dataset_class(split="val", transform=transform, download=True)
+        test_set = dataset_class(split="test", transform=transform, download=True)
 
     return (
         DataLoader(train_set, batch_size=BATCH_SIZE, shuffle=True),
@@ -111,7 +141,7 @@ def train(model, train_loader, val_loader, device):
         model.train()
         total_loss = 0.0
         for x, y in train_loader:
-            x, y = x.to(device), y.float().to(device)
+            x, y = x.to(device), y.float().unsqueeze(1).to(device)
 
             optimizer.zero_grad()
             loss = criterion(model(x), y)
@@ -125,6 +155,53 @@ def train(model, train_loader, val_loader, device):
             f"train loss: {total_loss / len(train_loader):.4f} - "
             f"val AUC: {roc_auc_score(val_true, val_probs):.4f}"
         )
+
+
+# ----------------------------------------------------------------------------
+# Spark threshold evaluation
+# ----------------------------------------------------------------------------
+def evaluate_thresholds_with_spark(y_true, y_probs, thresholds):
+    """Compute TP, FP, FN, TN, recall, and precision across thresholds in Spark."""
+    spark = (
+        SparkSession.builder
+        .appName("PneumoniaMNIST-Threshold-Eval")
+        .master("local[*]")
+        .getOrCreate()
+    )
+
+    preds_rows = [(int(t), float(p)) for t, p in zip(y_true, y_probs)]
+    preds_df = spark.createDataFrame(preds_rows, ["y_true", "y_prob"])
+
+    thresh_rows = [(float(th),) for th in thresholds]
+    thresh_df = spark.createDataFrame(thresh_rows, ["threshold"])
+
+    # Cross join pientä kynnysarvotaulukkoa varten; suurissa aineistoissa broadcast on tehokas
+    joined = preds_df.crossJoin(F.broadcast(thresh_df)).withColumn(
+        "y_pred", F.when(F.col("y_prob") >= F.col("threshold"), 1).otherwise(0)
+    )
+
+    metrics_df = (
+        joined.groupBy("threshold")
+        .agg(
+            F.sum(F.when((F.col("y_true") == 1) & (F.col("y_pred") == 1), 1).otherwise(0)).alias("tp"),
+            F.sum(F.when((F.col("y_true") == 0) & (F.col("y_pred") == 1), 1).otherwise(0)).alias("fp"),
+            F.sum(F.when((F.col("y_true") == 1) & (F.col("y_pred") == 0), 1).otherwise(0)).alias("fn"),
+            F.sum(F.when((F.col("y_true") == 0) & (F.col("y_pred") == 0), 1).otherwise(0)).alias("tn"),
+        )
+        .withColumn(
+            "recall",
+            F.when((F.col("tp") + F.col("fn")) > 0, F.col("tp") / (F.col("tp") + F.col("fn"))).otherwise(0.0),
+        )
+        .withColumn(
+            "precision",
+            F.when((F.col("tp") + F.col("fp")) > 0, F.col("tp") / (F.col("tp") + F.col("fp"))).otherwise(0.0),
+        )
+        .orderBy("threshold")
+    )
+
+    pdf = metrics_df.toPandas()
+    spark.stop()
+    return pdf
 
 
 # ----------------------------------------------------------------------------
@@ -150,19 +227,13 @@ def plot_confusion_and_roc(y_true, y_probs, y_pred):
     plt.show()
 
 
-def plot_threshold_tradeoff(y_true, y_probs):
-    thresholds = np.linspace(0.05, 0.95, 19)
-    recalls = [recall_score(y_true, y_probs >= t) for t in thresholds]
-    precisions = [
-        precision_score(y_true, y_probs >= t, zero_division=0) for t in thresholds
-    ]
-
+def plot_threshold_tradeoff_from_df(df_metrics):
     plt.figure(figsize=(6, 4))
-    plt.plot(thresholds, recalls, label="Recall")  # type: ignore
-    plt.plot(thresholds, precisions, label="Precision") # type: ignore
+    plt.plot(df_metrics["threshold"], df_metrics["recall"], label="Recall")
+    plt.plot(df_metrics["threshold"], df_metrics["precision"], label="Precision")
     plt.axvline(THRESHOLD, color="gray", linestyle="--", alpha=0.5)
     plt.xlabel("Threshold")
-    plt.title("Effect of the decision threshold")
+    plt.title("Effect of the decision threshold (Spark)")
     plt.grid(alpha=0.3)
     plt.legend()
     plt.show()
@@ -201,8 +272,8 @@ def grad_cam(model, image, device):
 
     grads = torch.autograd.grad(logit.sum(), stored["act"])[0]
     weights = grads.mean(dim=(2, 3), keepdim=True)
-    cam = F.relu((weights * stored["act"]).sum(dim=1, keepdim=True))
-    cam = F.interpolate(cam, size=image.shape[-2:], mode="bilinear", align_corners=False)
+    cam = F_nn.relu((weights * stored["act"]).sum(dim=1, keepdim=True))
+    cam = F_nn.interpolate(cam, size=image.shape[-2:], mode="bilinear", align_corners=False)
     cam = cam.squeeze().detach().cpu().numpy()
     return (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
 
@@ -241,7 +312,6 @@ def main():
 
     train(model, train_loader, val_loader, device)
 
-    # Evaluate on the test split
     y_true, y_probs, images = predict(model, test_loader, device)
     y_pred = (y_probs >= THRESHOLD).astype(int)
     print(f"Test accuracy: {accuracy_score(y_true, y_pred):.4f}")
@@ -249,9 +319,12 @@ def main():
     print(f"Test recall:   {recall_score(y_true, y_pred):.4f}")
     print(f"Test precision:{precision_score(y_true, y_pred, zero_division=0):.4f}")
 
-    # Visualize results
+    thresholds = np.linspace(0.05, 0.95, 19)
+    df_metrics = evaluate_thresholds_with_spark(y_true, y_probs, thresholds)
+    print(df_metrics.to_string(index=False))
+
     plot_confusion_and_roc(y_true, y_probs, y_pred)
-    plot_threshold_tradeoff(y_true, y_probs)
+    plot_threshold_tradeoff_from_df(df_metrics)
 
     random_idx = rng.choice(len(y_true), 10, replace=False)
     show_samples(images, y_true, y_probs, y_pred, random_idx, "Random test images")

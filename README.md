@@ -88,6 +88,12 @@ pip install torch torchvision medmnist scikit-learn matplotlib
 python xray_pneumonia_classifier.py
 ```
 
+```
+docker build -t ml-medical-imaging .
+docker run --rm -it ml-medical-imaging
+# docker-compose up
+```
+
 ## Project
 
 ```
@@ -95,3 +101,87 @@ python xray_pneumonia_classifier.py
 ├── xray_pneumonia_classifier.py      # Everything (data, model, train, eval, plots)
 └── README.md
 ```
+
+
+---
+
+
+Chest X-ray pneumonia classifier on PneumoniaMNIST (28x28 images).
+
+Trains a small CNN for a few epochs, evaluates it on the test split and
+produces diagnostic plots (confusion matrix, ROC curve, threshold trade-off,
+example predictions and Grad-CAM heatmaps).
+
+Docker-kontti rakennetaan ja käynnistetään docker compose -komennoilla samassa kansiossa, jossa Dockerfile ja docker-compose.yml sijaitsevat. Huomaa, että docker-compose.yml-tiedostossasi on muutama pieni sisennys- ja rakenneseikka (volumes- ja environment-listojen sisennys sekä command-rivi), jotka kannattaa korjata ennen ajoa.
+
+Avaa terminaali projektikansioon
+Edistyksen tarkistus
+Siirry kansioon, jossa Dockerfile ja docker-compose.yml ovat (cd /polku/projektiin).
+Verification: Komento ls Dockerfile docker-compose.yml listaa molemmat tiedostot ilman virhettä.
+
+Rakenna Docker-image
+Kerta-ajo tai riippuvuuksien muuttuessa
+Suorita docker compose build.
+Verification: Komento päättyy ilman virheitä ja luo ml-imaging-palvelun imagen.
+
+Käynnistä kontti ja aja skripti
+Ajo
+Suorita docker compose up.
+Verification: Terminaaliin tulostuu xray.py-skriptin lokit ja ./outputs-kansioon ilmestyy mahdolliset tallennetut tulostiedostot.
+
+
+Nykyinen projekti on yksi tiedosto (`xray.py`) + README + muutama kuva. Se tekee kaiken itse: lataa datan, kouluttaa pienen CNN:n ja piirtää kuvat.
+
+### Docker – “laatikko” jossa koodi ajaa
+
+**Mitä se tekee?**  
+Docker paketoi koko ympäristön (Python, torch, medmnist, scikit-learn jne.) yhteen “laatikkoon”. Kun joku ajaa `docker run`, hän saa **tasan saman ympäristön** kuin sinulla, ilman että tarvitsee asentaa mitään koneelleen.
+
+**Miten se vaikuttaa nykyiseen koodiin?**  
+- Koodiin itseensä **ei tarvitse muuttaa mitään**.  
+- Vain lisäät kaksi tiedostoa:
+  - `Dockerfile` (ohjeet siitä, mitä laatikkoon laitetaan)
+  - `requirements.txt` (lista paketeista)
+
+**Uusi projektirakenne:**
+```
+ML-in-Medical-Imaging/
+├── xray.py                 ← sama kuin ennen
+├── requirements.txt        ← uusi
+├── Dockerfile              ← uusi
+├── README.md
+└── (kuvat)
+```
+
+### Spark – datan käsittelijä isommalle mittakaavalle
+
+**Mitä se tekee?**  
+Spark on työkalu, joka osaa käsitellä **isoja datamääriä** hajautetusti (usealla koneella tai usealla ytimellä). Se on erinomainen datan siivoamiseen, suodattamiseen ja muuntamiseen.
+
+**Miten se vaikuttaa nykyiseen koodiin?**  
+Nykyinen koodi on niin pieni (5 900 kuvaa 28×28), että Spark **ei tuo juuri mitään hyötyä**. Se on kuin käyttäisi rekkaa hiekkalaatikon tyhjentämiseen.
+
+Sparkista on hyötyä vasta kun:
+- siirryt isompiin DICOM/NIfTI-aineistoihin
+- haluat tehdä raskasta esikäsittelyä (esim. satojatuhansia kuvia)
+- haluat hajauttaa datan latauksen ja esikäsittelyn
+
+**Miten se asettuisi rakenteeseen?**  
+Yleensä Spark hoitaa vain datan valmistelun, ja itse mallin koulutus jää edelleen PyTorchille (`xray.py`).
+
+Esimerkki uudesta rakenteesta:
+```
+ML-in-Medical-Imaging/
+├── xray.py                 ← mallin koulutus (sama kuin ennen)
+├── spark_preprocess.py     ← uusi: Spark-koodi datan esikäsittelyyn
+├── Dockerfile
+├── requirements.txt
+└── ...
+```
+
+### Yhteenveto yhdellä lauseella
+
+- **Docker** = tekee projektista helposti ajettavan “laatikon”, koodiin ei tarvitse koskea.  
+- **Spark** = työkalu ison datan käsittelyyn, mutta nykyiseen pieneen projektiin se on liian raskas ja turha.
+
+Haluatko, että näytän konkreettisesti miten nuo tiedostot (Dockerfile + requirements.txt) kirjoitetaan tähän projektiin?
