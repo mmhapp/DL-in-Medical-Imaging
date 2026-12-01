@@ -1,9 +1,10 @@
 # ML in Medical Imaging
 
-A minimal, fast pneumonia classifier for chest X-rays. Uses the PneumoniaMNIST dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM). Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills.
+A minimal, fast pneumonia classifier for chest X-rays. Uses the PneumoniaMNIST dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM). Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills. Chest X-ray pneumonia classifier on PneumoniaMNIST (28x28 images). Trains a small CNN for a few epochs, evaluates it on the test split and produces diagnostic plots (confusion matrix, ROC curve, threshold trade-off,
+example predictions and Grad-CAM heatmaps).
 
 <div align="center">
-  <img src="confusion_roc.png" alt="Confusion matrix and ROC" width="70%">
+  <img src="figures/confusion_roc.png" alt="Confusion matrix and ROC" width="50%">
   <br>
   <sub>Figure 1: Confusion matrix and ROC curve. Almost all pneumonia cases are found, but specificity is lower.</sub>
 </div>
@@ -50,15 +51,7 @@ MedMNIST v2 reports ≈ AUC 0.94–0.95 and accuracy 0.85 for ResNet-18/50 at 28
 
 ## Figures
 
-![Threshold trade-off](threshold_tradeoff.png)  
-Raising the threshold from 0.5 → ≈ 0.9 improves precision (~0.80 → ~0.89) while recall drops (~0.99 → ~0.92).
-
-![Random samples](random_samples.png)  
-![Misclassified](misclassified.png)  
-All shown errors are normal images predicted as pneumonia (often with high confidence). At 28×28 many are hard even for a human eye.
-
-![Grad-CAM](grad_cam.png)  
-Grad-CAM mostly highlights central/lower chest. Treat heatmaps from such a small model with caution.
+<div align="center"> <img src="figures/threshold_tradeoff.png" alt="Threshold trade-off" width="50%"> <br> <sub>Figure 2: Threshold trade-off. Raising the threshold from 0.5 → ≈ 0.9 improves precision (~0.80 → ~0.89) while recall drops (~0.99 → ~0.92).</sub> </div> <div align="center"> <img src="figures/random_samples.png" alt="Random samples" width="50%"> <br> <sub>Figure 3: Random test samples with true and predicted labels.</sub> </div> <div align="center"> <img src="figures/misclassified.png" alt="Misclassified" width="50%"> <br> <sub>Figure 4: Misclassified test images. All shown errors are normal images predicted as pneumonia (often with high confidence). At 28×28 many are hard even for a human eye.</sub> </div> <div align="center"> <img src="figures/grad_cam.png" alt="Grad-CAM" width="50%"> <br> <sub>Figure 5: Grad-CAM mostly highlights central/lower chest. Treat heatmaps from such a small model with caution.</sub> </div>
 
 ## Notes
 
@@ -75,106 +68,67 @@ Not for clinical use — teaching example on small single-hospital images.
 Threshold (0.5) affects accuracy, not AUC, and should be tuned on validation data. Unlike ROC-AUC, accuracy depends on the decision threshold, and `0.5` is not optimal when class distributions differ across train, validation, and test splits (as well as when val AUC of ~0.99 is higher than test AUC of ~0.93). Choose the threshold on the validation set, not on the test set.
 
 ## Running
-
+ 
 ```
 pip install torch torchvision medmnist scikit-learn matplotlib
 python xray_pneumonia_classifier.py
 ```
+ 
+## Docker
+ 
+Docker packages the whole environment (Python, PyTorch, MedMNIST, scikit-learn, etc.) into a single container image. Anyone who runs the image gets exactly the same environment you have, without installing anything on their own machine.
 
+Impact on the code: none. The Python script stays unchanged. Docker only adds a few files that describe how to build and run the container:
+ 
+- `Dockerfile` – instructions for what goes into the image
+- `requirements.txt` – list of Python packages
+- `docker-compose.yml` – service definition (build, volumes, environment, command)
+
+Build and run with Docker Compose
+ 
+Run all commands in the folder that contains the `Dockerfile` and `docker-compose.yml`.
+ 
+1. Open a terminal in the project folder.
+   `cd /path/to/project`  
+   *Check:* `ls Dockerfile docker-compose.yml` lists both files without errors.
+2. Build the image (first run, or whenever dependencies change).  
+   `docker compose build`  
+   *Check:* the command finishes without errors and creates the image for the `ml-imaging` service.
+3. Start the container and run the script.
+   `docker compose up`  
+   *Check:* the script’s logs are printed to the terminal, and any saved output files appear in the `./outputs` folder.
+> If `docker compose up` fails with a YAML error, check the indentation of the `volumes` and `environment` lists and the `command` line in `docker-compose.yml`.
+ 
+Plain Docker (without Compose)
+ 
 ```
 docker build -t ml-medical-imaging .
 docker run --rm -it ml-medical-imaging
-# docker-compose up
 ```
-
+ 
+## Spark
+ 
+Apache Spark is a tool for processing large amounts of data in a distributed way (across several machines or CPU cores). It is excellent for cleaning, filtering and transforming data at scale.
+ 
+Impact on the current project: very little. The dataset here is tiny (~5 900 images at 28×28), so Spark would add complexity without any real benefit. It would be like using a truck to empty a sandbox.
+ 
+Spark becomes useful when:
+ 
+- you move to larger DICOM/NIfTI datasets,
+- you need heavy preprocessing (e.g. hundreds of thousands of images),
+- you want to distribute data loading and preprocessing.
+In such a setup Spark would only handle data preparation, while model training would stay in PyTorch (`xray_pneumonia_classifier.py`).
+  
+In one sentence: Docker makes the project easy to run anywhere, with no code changes; Spark is for big-data processing and is overkill for this small project.
+ 
 ## Project
-
+ 
 ```
+ML-in-Medical-Imaging/
 ├── figures/                          # Plots used in this README
 ├── xray_pneumonia_classifier.py      # Everything (data, model, train, eval, plots)
+├── requirements.txt                  # Python dependencies
+├── Dockerfile                        # Container image definition
+├── docker-compose.yml                # Build and run configuration
 └── README.md
 ```
-
-
----
-
-
-Chest X-ray pneumonia classifier on PneumoniaMNIST (28x28 images).
-
-Trains a small CNN for a few epochs, evaluates it on the test split and
-produces diagnostic plots (confusion matrix, ROC curve, threshold trade-off,
-example predictions and Grad-CAM heatmaps).
-
-Docker-kontti rakennetaan ja käynnistetään docker compose -komennoilla samassa kansiossa, jossa Dockerfile ja docker-compose.yml sijaitsevat. Huomaa, että docker-compose.yml-tiedostossasi on muutama pieni sisennys- ja rakenneseikka (volumes- ja environment-listojen sisennys sekä command-rivi), jotka kannattaa korjata ennen ajoa.
-
-Avaa terminaali projektikansioon
-Edistyksen tarkistus
-Siirry kansioon, jossa Dockerfile ja docker-compose.yml ovat (cd /polku/projektiin).
-Verification: Komento ls Dockerfile docker-compose.yml listaa molemmat tiedostot ilman virhettä.
-
-Rakenna Docker-image
-Kerta-ajo tai riippuvuuksien muuttuessa
-Suorita docker compose build.
-Verification: Komento päättyy ilman virheitä ja luo ml-imaging-palvelun imagen.
-
-Käynnistä kontti ja aja skripti
-Ajo
-Suorita docker compose up.
-Verification: Terminaaliin tulostuu xray.py-skriptin lokit ja ./outputs-kansioon ilmestyy mahdolliset tallennetut tulostiedostot.
-
-
-Nykyinen projekti on yksi tiedosto (`xray.py`) + README + muutama kuva. Se tekee kaiken itse: lataa datan, kouluttaa pienen CNN:n ja piirtää kuvat.
-
-### Docker – “laatikko” jossa koodi ajaa
-
-**Mitä se tekee?**  
-Docker paketoi koko ympäristön (Python, torch, medmnist, scikit-learn jne.) yhteen “laatikkoon”. Kun joku ajaa `docker run`, hän saa **tasan saman ympäristön** kuin sinulla, ilman että tarvitsee asentaa mitään koneelleen.
-
-**Miten se vaikuttaa nykyiseen koodiin?**  
-- Koodiin itseensä **ei tarvitse muuttaa mitään**.  
-- Vain lisäät kaksi tiedostoa:
-  - `Dockerfile` (ohjeet siitä, mitä laatikkoon laitetaan)
-  - `requirements.txt` (lista paketeista)
-
-**Uusi projektirakenne:**
-```
-ML-in-Medical-Imaging/
-├── xray.py                 ← sama kuin ennen
-├── requirements.txt        ← uusi
-├── Dockerfile              ← uusi
-├── README.md
-└── (kuvat)
-```
-
-### Spark – datan käsittelijä isommalle mittakaavalle
-
-**Mitä se tekee?**  
-Spark on työkalu, joka osaa käsitellä **isoja datamääriä** hajautetusti (usealla koneella tai usealla ytimellä). Se on erinomainen datan siivoamiseen, suodattamiseen ja muuntamiseen.
-
-**Miten se vaikuttaa nykyiseen koodiin?**  
-Nykyinen koodi on niin pieni (5 900 kuvaa 28×28), että Spark **ei tuo juuri mitään hyötyä**. Se on kuin käyttäisi rekkaa hiekkalaatikon tyhjentämiseen.
-
-Sparkista on hyötyä vasta kun:
-- siirryt isompiin DICOM/NIfTI-aineistoihin
-- haluat tehdä raskasta esikäsittelyä (esim. satojatuhansia kuvia)
-- haluat hajauttaa datan latauksen ja esikäsittelyn
-
-**Miten se asettuisi rakenteeseen?**  
-Yleensä Spark hoitaa vain datan valmistelun, ja itse mallin koulutus jää edelleen PyTorchille (`xray.py`).
-
-Esimerkki uudesta rakenteesta:
-```
-ML-in-Medical-Imaging/
-├── xray.py                 ← mallin koulutus (sama kuin ennen)
-├── spark_preprocess.py     ← uusi: Spark-koodi datan esikäsittelyyn
-├── Dockerfile
-├── requirements.txt
-└── ...
-```
-
-### Yhteenveto yhdellä lauseella
-
-- **Docker** = tekee projektista helposti ajettavan “laatikon”, koodiin ei tarvitse koskea.  
-- **Spark** = työkalu ison datan käsittelyyn, mutta nykyiseen pieneen projektiin se on liian raskas ja turha.
-
-Haluatko, että näytän konkreettisesti miten nuo tiedostot (Dockerfile + requirements.txt) kirjoitetaan tähän projektiin?
