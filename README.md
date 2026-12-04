@@ -1,4 +1,4 @@
-# ML in Medical Imaging
+# DL in Medical Imaging
 
 A minimal, fast pneumonia classifier for chest X-rays. Uses the PneumoniaMNIST dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM). Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills. Chest X-ray pneumonia classifier on PneumoniaMNIST (28x28 images). Trains a small CNN for a few epochs, evaluates it on the test split and produces diagnostic plots (confusion matrix, ROC curve, threshold trade-off,
 example predictions and Grad-CAM heatmaps).
