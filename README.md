@@ -1,7 +1,6 @@
 # DL in Medical Imaging
 
-A minimal, fast pneumonia classifier for chest X-rays. Uses the PneumoniaMNIST dataset from MedMNIST (28×28 images, `0` = normal, `1` = pneumonia) and a small PyTorch CNN that trains in 1–2 minutes on a laptop. The script downloads the data, trains for 5 epochs, prints test metrics and shows plots (confusion matrix, ROC, threshold trade-off, example predictions, Grad-CAM). Medical image classification is a core deep-learning application. A CNN learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems. Understanding metrics beyond accuracy (ROC-AUC, recall, precision, threshold choice) and visualising what the model attends to (Grad-CAM) are essential skills. Chest X-ray pneumonia classifier on PneumoniaMNIST (28x28 images). Trains a small CNN for a few epochs, evaluates it on the test split and produces diagnostic plots (confusion matrix, ROC curve, threshold trade-off,
-example predictions and Grad-CAM heatmaps).
+Pneumonia classifier for chest radiographs. Uses the PneumoniaMNIST dataset from MedMNIST and a convolutional neural network (CNN) tbuild with PyTorch. The script downloads the data, trains, validates, and evaluates the model, prints test metrics and shows plots, such as confusion matrix, AUROC, threshold trade-off, example predictions, and Grad-CAM. Medical image classification is a core deep learning (DL) application. Model learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems.
 
 <div align="center">
   <img src="figures/confusion_roc.png" alt="Confusion matrix and ROC" width="50%">
@@ -13,18 +12,13 @@ example predictions and Grad-CAM heatmaps).
 
 ## Dataset and Model
 
-PneumoniaMNIST is derived from a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children’s Medical Center): frontal chest X-rays of children aged 1–5.
+Binary task: normal vs pneumonia. 5 900 images with 80/20/20 train-validation-evaluation split. Imbalanced dataset since pneumonia ~74 % of train, ~62 % of test. Images resized to 28×28 so fine details are lost. Binary task, where 0 = normal and 1 = pneumonia.
 
-- Binary task: normal vs pneumonia  
-- ~5 900 images (train ~4 700, val ~520, test 624)  
-- Imbalanced (pneumonia ~74 % of train, ~62 % of test)  
-- Resized to 28×28 → fine detail is lost  
+PneumoniaMNIST is derived from a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children’s Medical Center) and it includes frontal chest X-rays of children aged 1–5. Data loading is done automatically with `DataClass(split="train", download=True)` as it downloads `pneumoniamnist.npz` (~4.2 MB) from MedMNIST. Manual download from the Zenodo is also possible.
 
-Links: [medmnist.com](https://medmnist.com/), [Zenodo](https://zenodo.org/records/10519652), [GitHub](https://github.com/MedMNIST/MedMNIST), Yang et al. (2023). Scientific Data. ([Nature](https://www.nature.com/articles/s41597-022-01721-8)).
+Model includes 2 convolution blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) and one linear layer (single logit). Training with `BCEWithLogitsLoss` and Adam optimiser (learning rate of 1e-3). Batch size of 64, default decision threshold of 0.5, and 5 epochs.
 
-Instructions: `DataClass(split="train", download=True)` downloads `pneumoniamnist.npz` (~4.2 MB) automatically. Manual download from the Zenodo link is also possible.
-
-Model: Two conv blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) + one linear layer (single logit). Trained with `BCEWithLogitsLoss` + Adam (lr 1e-3), batch size 64, 5 epochs. Default decision threshold = 0.5.
+([MedMNIST](https://medmnist.com/)) ([Zenodo](https://zenodo.org/records/10519652)) ([GitHub](https://github.com/MedMNIST/MedMNIST)) ([Nature](https://www.nature.com/articles/s41597-022-01721-8))
 
 ## Results
 
@@ -34,6 +28,8 @@ Epoch 2/5 - train loss: 0.1679 - val AUC: 0.9830
 Epoch 3/5 - train loss: 0.1395 - val AUC: 0.9871
 Epoch 4/5 - train loss: 0.1237 - val AUC: 0.9892
 Epoch 5/5 - train loss: 0.1102 - val AUC: 0.9896
+```
+```
 Test accuracy:  0.8397
 Test ROC-AUC:   0.9296
 Test recall:    0.9872
@@ -47,7 +43,7 @@ Test precision: 0.8021
 | Recall        | 0.987 | 385 / 390 pneumonia cases found           |
 | Precision     | 0.802 | ≈ 1 in 5 positives is a false alarm       |
 
-MedMNIST v2 reports ≈ AUC 0.94–0.95 and accuracy 0.85 for ResNet-18/50 at 28×28. This tiny CNN is competitive.
+MedMNIST reports ≈ AUC 0.94–0.95 and accuracy 0.85 for ResNet-18/50 at 28×28. Thus, built CNN is competitive.
 
 ## Figures
 
