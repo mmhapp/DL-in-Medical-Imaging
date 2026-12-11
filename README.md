@@ -2,7 +2,7 @@
 
 Pneumonia classifier for chest radiographs. Uses the PneumoniaMNIST dataset from MedMNIST and a convolutional neural network (CNN) tbuild with PyTorch. The script downloads the data, trains, validates, and evaluates the model, prints test metrics and shows plots, such as confusion matrix, AUROC, threshold trade-off, example predictions, and Grad-CAM. Medical image classification is a core deep learning (DL) application. Model learns hierarchical features from pixels. The same ideas scale from this tiny model to real radiology systems.
 
-<div align="center">
+<div align="left">
   <img src="figures/confusion_roc.png" alt="Confusion matrix and ROC" width="50%">
   <br>
   <sub>Figure 1: Confusion matrix and ROC curve. Almost all pneumonia cases are found, but specificity is lower.</sub>
@@ -12,13 +12,14 @@ Pneumonia classifier for chest radiographs. Uses the PneumoniaMNIST dataset from
 
 ## Dataset and Model
 
-Binary task: normal vs pneumonia. 5 900 images with 80/20/20 train-validation-evaluation split. Imbalanced dataset since pneumonia ~74 % of train, ~62 % of test. Images resized to 28×28 so fine details are lost. Binary task, where 0 = normal and 1 = pneumonia.
+Binary task: normal vs pneumonia. 5 900 images with 80/20/20 train-validation-evaluation split. Imbalanced dataset since pneumonia ~74 % of train, ~62 % of test. Images resized to 28×28 so fine details are lost. Binary task, where 0 = normal and 1 = pneumonia. Model includes 2 convolution blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) and one linear layer (single logit). Training with `BCEWithLogitsLoss` and Adam optimiser (learning rate of 1e-3). Batch size of 64, default decision threshold of 0.5, and 5 epochs.
 
-PneumoniaMNIST is derived from a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children’s Medical Center) and it includes frontal chest X-rays of children aged 1–5. Data loading is done automatically with `DataClass(split="train", download=True)` as it downloads `pneumoniamnist.npz` (~4.2 MB) from MedMNIST. Manual download from the Zenodo is also possible.
-
-Model includes 2 convolution blocks (`Conv2d → ReLU → MaxPool`, 16 → 32 channels) and one linear layer (single logit). Training with `BCEWithLogitsLoss` and Adam optimiser (learning rate of 1e-3). Batch size of 64, default decision threshold of 0.5, and 5 epochs.
-
-([MedMNIST](https://medmnist.com/)) ([Zenodo](https://zenodo.org/records/10519652)) ([GitHub](https://github.com/MedMNIST/MedMNIST)) ([Nature](https://www.nature.com/articles/s41597-022-01721-8))
+PneumoniaMNIST is derived from a public pediatric chest X-ray dataset (Kermany et al. 2018, Guangzhou Women and Children’s Medical Center) and it includes frontal chest X-rays of children aged 1–5. Data loading is done automatically with `DataClass(split="train", download=True)` as it downloads `pneumoniamnist.npz` (~4.2 MB) from MedMNIST. Manual download from the Zenodo is also possible. ([MedMNIST](https://medmnist.com/)) ([Zenodo](https://zenodo.org/records/10519652)) ([GitHub](https://github.com/MedMNIST/MedMNIST)) ([Nature](https://www.nature.com/articles/s41597-022-01721-8))
+ 
+```
+pip install torch torchvision medmnist scikit-learn matplotlib
+python xray_pneumonia_classifier.py
+```
 
 ## Results
 
@@ -47,7 +48,7 @@ MedMNIST reports ≈ AUC 0.94–0.95 and accuracy 0.85 for ResNet-18/50 at 28×2
 
 ## Figures
 
-<div align="center"> <img src="figures/threshold_tradeoff.png" alt="Threshold trade-off" width="50%"> <br> <sub>Figure 2: Threshold trade-off. Raising the threshold from 0.5 → ≈ 0.9 improves precision (~0.80 → ~0.89) while recall drops (~0.99 → ~0.92).</sub> </div> <div align="center"> <img src="figures/random_samples.png" alt="Random samples" width="50%"> <br> <sub>Figure 3: Random test samples with true and predicted labels.</sub> </div> <div align="center"> <img src="figures/misclassified.png" alt="Misclassified" width="50%"> <br> <sub>Figure 4: Misclassified test images. All shown errors are normal images predicted as pneumonia (often with high confidence). At 28×28 many are hard even for a human eye.</sub> </div> <div align="center"> <img src="figures/grad_cam.png" alt="Grad-CAM" width="50%"> <br> <sub>Figure 5: Grad-CAM mostly highlights central/lower chest. Treat heatmaps from such a small model with caution.</sub> </div>
+<div align="left"> <img src="figures/threshold_tradeoff.png" alt="Threshold trade-off" width="50%"> <br> <sub>Figure 2: Threshold trade-off. Raising the threshold from 0.5 → ≈ 0.9 improves precision (~0.80 → ~0.89) while recall drops (~0.99 → ~0.92).</sub> </div> <div align="left"> <img src="figures/random_samples.png" alt="Random samples" width="50%"> <br> <sub>Figure 3: Random test samples with true and predicted labels.</sub> </div> <div align="left"> <img src="figures/misclassified.png" alt="Misclassified" width="50%"> <br> <sub>Figure 4: Misclassified test images. All shown errors are normal images predicted as pneumonia (often with high confidence). At 28×28 many are hard even for a human eye.</sub> </div> <div align="left"> <img src="figures/grad_cam.png" alt="Grad-CAM" width="50%"> <br> <sub>Figure 5: Grad-CAM mostly highlights central/lower chest. Treat heatmaps from such a small model with caution.</sub> </div>
 
 ## Notes
 
@@ -59,70 +60,52 @@ Threshold 0.5 affects accuracy (not AUC) and is rarely optimal. Tune it on the v
 
 Results vary between runs (accuracy ~0.84–0.87). Report mean over several seeds.  
 
-Not for clinical use — teaching example on small single-hospital images.
-
 Threshold (0.5) affects accuracy, not AUC, and should be tuned on validation data. Unlike ROC-AUC, accuracy depends on the decision threshold, and `0.5` is not optimal when class distributions differ across train, validation, and test splits (as well as when val AUC of ~0.99 is higher than test AUC of ~0.93). Choose the threshold on the validation set, not on the test set.
 
-## Running
- 
-```
-pip install torch torchvision medmnist scikit-learn matplotlib
-python xray_pneumonia_classifier.py
-```
- 
 ## Docker
  
 Docker packages the whole environment (Python, PyTorch, MedMNIST, scikit-learn, etc.) into a single container image. Anyone who runs the image gets exactly the same environment you have, without installing anything on their own machine.
 
-Impact on the code: none. The Python script stays unchanged. Docker only adds a few files that describe how to build and run the container:
- 
-- `Dockerfile` – instructions for what goes into the image
-- `requirements.txt` – list of Python packages
-- `docker-compose.yml` – service definition (build, volumes, environment, command)
+Impact on the code: none. The Python script stays unchanged. Docker only adds a few files that describe how to build and run the container: `Dockerfile` includes instructions for what goes into the image, `requirements.txt` includes a list of Python packages, and `docker-compose.yml` includes service definition (build, volumes, environment, command).
 
-Build and run with Docker Compose
+Build and run with Docker Compose – run all commands in the folder that contains the `Dockerfile` and `docker-compose.yml`:
  
-Run all commands in the folder that contains the `Dockerfile` and `docker-compose.yml`.
+Open a terminal in the project folder with `cd /path/to/project`
+
+*Check:* `ls Dockerfile docker-compose.yml` lists both files without errors.
+
+Build the image (first run, or whenever dependencies change) with `docker compose build`
+
+*Check:* the command finishes without errors and creates the image for the `ml-imaging` service.
+
+Start the container and run the script with `docker compose up`
+
+*Check:* the script’s logs are printed to the terminal, and any saved output files appear in the `./outputs` folder.
+
+If `docker compose up` fails with a YAML error, check the indentation of the `volumes` and `environment` lists and the `command` line in `docker-compose.yml`.
  
-1. Open a terminal in the project folder.
-   `cd /path/to/project`  
-   *Check:* `ls Dockerfile docker-compose.yml` lists both files without errors.
-2. Build the image (first run, or whenever dependencies change).  
-   `docker compose build`  
-   *Check:* the command finishes without errors and creates the image for the `ml-imaging` service.
-3. Start the container and run the script.
-   `docker compose up`  
-   *Check:* the script’s logs are printed to the terminal, and any saved output files appear in the `./outputs` folder.
-> If `docker compose up` fails with a YAML error, check the indentation of the `volumes` and `environment` lists and the `command` line in `docker-compose.yml`.
+Build and run with Plain Docker (without Compose):
  
-Plain Docker (without Compose)
- 
-```
-docker build -t ml-medical-imaging .
-docker run --rm -it ml-medical-imaging
-```
+`docker build -t ml-medical-imaging`
+
+`docker run --rm -it ml-medical-imaging`
  
 ## Spark
  
 Apache Spark is a tool for processing large amounts of data in a distributed way (across several machines or CPU cores). It is excellent for cleaning, filtering and transforming data at scale.
- 
-Impact on the current project: very little. The dataset here is tiny (~5 900 images at 28×28), so Spark would add complexity without any real benefit. It would be like using a truck to empty a sandbox.
- 
-Spark becomes useful when:
- 
-- you move to larger DICOM/NIfTI datasets,
-- you need heavy preprocessing (e.g. hundreds of thousands of images),
-- you want to distribute data loading and preprocessing.
-In such a setup Spark would only handle data preparation, while model training would stay in PyTorch (`xray_pneumonia_classifier.py`).
+
+Spark only handles data preparation, while model training would stay in PyTorch (`xray_pneumonia_classifier.py`).
   
-In one sentence: Docker makes the project easy to run anywhere, with no code changes; Spark is for big-data processing and is overkill for this small project.
- 
+Docker makes the project easy to run anywhere, with no code changes; Spark is for big-data processing.
+
 ## Project
  
 ```
-ML-in-Medical-Imaging/
+DL-in-Medical-Imaging/
+├── figures/                          # train, validation, and test datasets
 ├── figures/                          # Plots used in this README
-├── xray_pneumonia_classifier.py      # Everything (data, model, train, eval, plots)
+├── xray_pneumonia_spark.py           # Data, model, train, eval, plots
+├── spark_prepare.py                  # Spark computing
 ├── requirements.txt                  # Python dependencies
 ├── Dockerfile                        # Container image definition
 ├── docker-compose.yml                # Build and run configuration
